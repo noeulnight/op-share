@@ -1,40 +1,89 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/pages/api-reference/create-next-app).
+# op-share
 
-## Getting Started
+shadcn 기반 1Password viewer입니다. 1Password 데이터는 서버에서 `@1password/sdk`와 service account token으로 읽고, 앱 접근은 OIDC/Auth.js 로그인 세션으로 보호합니다.
 
-First, run the development server:
+## Setup
+
+Install dependencies:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Create `.env.local`:
 
-You can start editing the page by modifying `pages/index.tsx`. The page auto-updates as you edit the file.
+```env
+OP_SERVICE_ACCOUNT_TOKEN=
 
-[API routes](https://nextjs.org/docs/pages/building-your-application/routing/api-routes) can be accessed on [http://localhost:3000/api/hello](http://localhost:3000/api/hello). This endpoint can be edited in `pages/api/hello.ts`.
+OIDC_ISSUER=
+OIDC_CLIENT_ID=
+OIDC_CLIENT_SECRET=
+NEXTAUTH_SECRET=
+NEXTAUTH_URL=http://localhost:3000
+```
 
-The `pages/api` directory is mapped to `/api/*`. Files in this directory are treated as [API routes](https://nextjs.org/docs/pages/building-your-application/routing/api-routes) instead of React pages.
+Generate a local `NEXTAUTH_SECRET`:
 
-This project uses [`next/font`](https://nextjs.org/docs/pages/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+openssl rand -base64 32
+```
 
-## Learn More
+## OIDC Provider
 
-To learn more about Next.js, take a look at the following resources:
+Register this app in your OIDC provider.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn-pages-router) - an interactive Next.js tutorial.
+Local callback URL:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```text
+http://localhost:3000/api/auth/callback/oidc
+```
 
-## Deploy on Vercel
+Production callback URL:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```text
+https://your-domain.example/api/auth/callback/oidc
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/pages/building-your-application/deploying) for more details.
+Use the provider's issuer URL as `OIDC_ISSUER`. It must support standard discovery at:
+
+```text
+<OIDC_ISSUER>/.well-known/openid-configuration
+```
+
+## 1Password
+
+Create a 1Password service account and grant it access only to the vaults this viewer should expose. Put its token in:
+
+```env
+OP_SERVICE_ACCOUNT_TOKEN=
+```
+
+The app is read-heavy, but share link creation uses the 1Password item sharing API and may be restricted by your 1Password account policy.
+
+## Run
+
+```bash
+pnpm dev
+```
+
+Open:
+
+```text
+http://localhost:3000
+```
+
+Unauthenticated users are redirected to OIDC sign-in. `/api/op/*` routes require a valid Auth.js session.
+
+## Verify
+
+```bash
+pnpm lint
+pnpm build
+```
+
+Useful manual checks:
+
+- Without OIDC env vars, `/api/op/items` returns `auth_config`.
+- Without a session, `/api/op/items` returns `auth_required`.
+- After sign-in, vaults and items load.
+- Reveal, TOTP display, and share link creation work only while signed in.
