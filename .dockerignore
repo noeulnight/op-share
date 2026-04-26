@@ -1,0 +1,13 @@
+.env
+.env*
+.git
+.github
+.next
+.omx
+data/*.sqlite
+data/*.sqlite-*
+node_modules
+npm-debug.log*
+out
+pnpm-debug.log*
+tsconfig.tsbuildinfo
