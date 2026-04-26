@@ -1,5 +1,6 @@
 import type {
   Item,
+  ItemFile,
   ItemField,
   ItemOverview,
   ItemSection,
@@ -7,8 +8,10 @@ import type {
   Website,
 } from "@1password/sdk";
 
+import { getCategoryLabel, getCategoryTone } from "./category";
 import type {
   ItemDetail,
+  ItemFileView,
   ItemFieldView,
   ItemSectionView,
   ItemSummary,
@@ -29,11 +32,16 @@ export function normalizeItemSummary(
   item: ItemOverview,
   vault: VaultSummary,
 ): ItemSummary {
+  const category = String(item.category);
+
   return {
     id: item.id,
     title: item.title,
-    category: String(item.category),
+    category,
+    categoryLabel: getCategoryLabel(category),
+    categoryTone: getCategoryTone(category),
     vault,
+    searchText: buildSummarySearchText(item, vault, category),
     tags: item.tags ?? [],
     websites: normalizeWebsites(item.websites),
     createdAt: dateToJson(item.createdAt),
@@ -51,11 +59,16 @@ export function normalizeItemDetail(
     id: item.id,
     title: item.title,
     category,
+    categoryLabel: getCategoryLabel(category),
+    categoryTone: getCategoryTone(category),
     vault,
+    searchText: buildDetailSearchText(item, vault, category),
     tags: item.tags ?? [],
     websites: normalizeWebsites(item.websites),
     createdAt: dateToJson(item.createdAt),
     updatedAt: dateToJson(item.updatedAt),
+    auditEvents: [],
+    files: normalizeFiles(item),
     notes: item.notes || null,
     sections: normalizeSections(item.sections ?? [], item.fields ?? [], category),
   };
@@ -70,6 +83,7 @@ export function normalizeRevealField(item: Item, fieldId: string) {
 
   return {
     id: field.id,
+    title: field.title || field.id,
     value: field.value ?? "",
   };
 }
@@ -125,6 +139,42 @@ function normalizeField(field: ItemField): ItemFieldView {
   };
 }
 
+function normalizeFiles(item: Item): ItemFileView[] {
+  const attachments = (item.files ?? []).map((file) =>
+    normalizeItemFile(file, "attachment"),
+  );
+
+  if (!item.document) {
+    return attachments;
+  }
+
+  return [
+    {
+      id: item.document.id,
+      name: item.document.name,
+      size: item.document.size,
+      sectionId: null,
+      fieldId: null,
+      kind: "document",
+    },
+    ...attachments,
+  ];
+}
+
+function normalizeItemFile(
+  file: ItemFile,
+  kind: ItemFileView["kind"],
+): ItemFileView {
+  return {
+    id: file.attributes.id,
+    name: file.attributes.name,
+    size: file.attributes.size,
+    sectionId: file.sectionId || null,
+    fieldId: file.fieldId || null,
+    kind,
+  };
+}
+
 function shouldHideField(field: ItemField, category: string) {
   if (category !== "SshKey") {
     return false;
@@ -145,6 +195,53 @@ function normalizeWebsites(websites: Website[] = []) {
     label: website.label,
     url: website.url,
   }));
+}
+
+function buildSummarySearchText(
+  item: Pick<ItemOverview, "tags" | "title" | "websites">,
+  vault: VaultSummary,
+  category: string,
+) {
+  return [
+    item.title,
+    category,
+    getCategoryLabel(category),
+    vault.title,
+    ...(item.tags ?? []),
+    ...normalizeWebsites(item.websites).flatMap((website) => [
+      website.label,
+      website.url,
+      getUrlHost(website.url),
+    ]),
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+}
+
+function buildDetailSearchText(item: Item, vault: VaultSummary, category: string) {
+  return [
+    buildSummarySearchText(item, vault, category),
+    item.notes,
+    ...(item.files ?? []).map((file) => file.attributes.name),
+    item.document?.name,
+    ...(item.fields ?? []).flatMap((field) => [
+      field.title,
+      field.fieldType,
+      field.fieldType === "Concealed" ? null : field.value,
+    ]),
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+}
+
+function getUrlHost(value: string) {
+  try {
+    return new URL(value).hostname;
+  } catch {
+    return "";
+  }
 }
 
 function dateToJson(date: Date | string | undefined) {

@@ -1,4 +1,5 @@
 import type { AuthOptions } from "next-auth";
+import { writeLoginAuditEvent } from "@/lib/audit/store";
 
 type OidcProfile = {
   email?: string;
@@ -42,6 +43,24 @@ export const authOptions: AuthOptions = {
   ],
   session: {
     strategy: "jwt",
+  },
+  callbacks: {
+    async signIn({ user }) {
+      try {
+        await writeLoginAuditEvent({
+          expires: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+          user: {
+            email: user.email,
+            image: user.image,
+            name: user.name,
+          },
+        });
+      } catch (error) {
+        console.error("Failed to write login audit event", error);
+      }
+
+      return true;
+    },
   },
   secret: process.env.NEXTAUTH_SECRET,
 };

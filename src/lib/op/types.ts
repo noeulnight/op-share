@@ -1,3 +1,5 @@
+import type { AuditEvent } from "@/lib/audit/store";
+
 export type OpApiErrorCode =
   | "auth_config"
   | "auth_required"
@@ -22,11 +24,21 @@ export type VaultSummary = {
   type: string;
 };
 
+export type ItemCategoryTone =
+  | "amber"
+  | "blue"
+  | "emerald"
+  | "neutral"
+  | "violet";
+
 export type ItemSummary = {
   id: string;
   title: string;
   category: string;
+  categoryLabel: string;
+  categoryTone: ItemCategoryTone;
   vault: VaultSummary;
+  searchText: string;
   tags: string[];
   websites: Array<{
     label: string;
@@ -51,7 +63,18 @@ export type ItemSectionView = {
   fields: ItemFieldView[];
 };
 
+export type ItemFileView = {
+  id: string;
+  name: string;
+  size: number;
+  sectionId: string | null;
+  fieldId: string | null;
+  kind: "attachment" | "document";
+};
+
 export type ItemDetail = ItemSummary & {
+  auditEvents: AuditEvent[];
+  files: ItemFileView[];
   notes: string | null;
   sections: ItemSectionView[];
 };
@@ -61,6 +84,23 @@ export type ItemsResponse = {
   vaults: VaultSummary[];
 };
 
+export type DashboardResponse = {
+  auditTotal: number;
+  categoryCounts: Array<{
+    count: number;
+    label: string;
+    value: string;
+  }>;
+  fileCount: number;
+  itemCount: number;
+  recentAuditEvents: AuditEvent[];
+  sensitiveActionCounts: Record<
+    "copy_field" | "download_file" | "login" | "reveal_field" | "share_create",
+    number
+  >;
+  vaultCount: number;
+};
+
 export type ItemDetailResponse = {
   item: ItemDetail;
 };
@@ -68,6 +108,7 @@ export type ItemDetailResponse = {
 export type RevealResponse = {
   field: {
     id: string;
+    title?: string;
     value: string;
   };
 };

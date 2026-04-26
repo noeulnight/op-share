@@ -6,16 +6,8 @@ import { getServerSession } from "next-auth/next";
 import { signIn } from "next-auth/react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  authOptions,
-  getAuthConfigError,
-} from "@/lib/auth/config";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { authOptions, getAuthConfigError } from "@/lib/auth/config";
 import { cn } from "@/lib/utils";
 
 const geistSans = Geist({
@@ -77,13 +69,10 @@ export default function SignInPage({
       <div className="flex min-h-screen items-center justify-center px-5 py-10">
         <div className="w-full max-w-[380px]">
           <Card className="rounded-lg">
-            <CardHeader className="gap-2 px-5 pt-5">
-              <div className="mb-2">
-                <div className="text-sm font-medium">OP Share</div>
-              </div>
-              <CardTitle className="text-xl">로그인</CardTitle>
+            <CardHeader className="gap-2 px-5">
+              <CardTitle className="text-xl">Signin</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4 px-5 pb-5">
+            <CardContent className="space-y-4 px-5">
               {configError ? (
                 <AuthNotice title="Auth configuration" message={configError} />
               ) : null}
@@ -101,11 +90,10 @@ export default function SignInPage({
               >
                 <span className="inline-flex items-center gap-2">
                   <ShieldCheck className="size-4" />
-                  OIDC로 계속하기
+                  Continue with OIDC
                 </span>
                 <ArrowRight className="size-4" />
               </Button>
-
             </CardContent>
           </Card>
         </div>
@@ -114,13 +102,7 @@ export default function SignInPage({
   );
 }
 
-function AuthNotice({
-  title,
-  message,
-}: {
-  title: string;
-  message: string;
-}) {
+function AuthNotice({ title, message }: { title: string; message: string }) {
   return (
     <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
       <div className="mb-1 flex items-center gap-2 font-medium">
@@ -132,9 +114,9 @@ function AuthNotice({
   );
 }
 
-export const getServerSideProps: GetServerSideProps<
-  SignInPageProps
-> = async (context) => {
+export const getServerSideProps: GetServerSideProps<SignInPageProps> = async (
+  context,
+) => {
   const callbackUrl = getCallbackUrl(context.query.callbackUrl);
   const session = await getServerSession(context.req, context.res, authOptions);
 

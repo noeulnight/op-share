@@ -33,7 +33,7 @@ export function FieldRow({
       <div className="min-w-0">
         {isOtpAuthValue && rawValue ? (
           showOtpSource ? (
-            <p className="min-w-0 break-all font-mono text-sm text-muted-foreground">
+            <p className="min-w-0 whitespace-pre-wrap break-all font-mono text-sm text-muted-foreground">
               {rawValue}
             </p>
           ) : (
@@ -144,7 +144,7 @@ function FieldValue({
   return (
     <p
       className={cn(
-        "min-w-0 break-all text-sm",
+        "min-w-0 whitespace-pre-wrap break-all text-sm",
         field.concealed && "font-mono tracking-normal",
         !revealedValue && field.concealed && "text-muted-foreground",
       )}

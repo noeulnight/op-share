@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
 import { requireApiSession } from "@/lib/auth/guard";
+import { writeAuditEvent } from "@/lib/audit/store";
 import { OpViewerError, sendOpError } from "@/lib/op/errors";
 import { revealItemField } from "@/lib/op/service";
 import type { OpApiError, RevealResponse } from "@/lib/op/types";
@@ -40,8 +41,20 @@ export default async function handler(
   }
 
   try {
+    const field = await revealItemField(vaultId, itemId, fieldId);
+
+    await writeAuditEvent({
+      action: "reveal_field",
+      itemId,
+      session,
+      targetId: fieldId,
+      targetName: field.title,
+      targetType: "field",
+      vaultId,
+    });
+
     return res.status(200).json({
-      field: await revealItemField(vaultId, itemId, fieldId),
+      field,
     });
   } catch (error) {
     return sendOpError(res, error);

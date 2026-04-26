@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
 import { requireApiSession } from "@/lib/auth/guard";
+import { writeAuditEvent } from "@/lib/audit/store";
 import { OpViewerError, sendOpError } from "@/lib/op/errors";
 import { createItemShareLink } from "@/lib/op/service";
 import type { OpApiError, ShareResponse } from "@/lib/op/types";
@@ -37,12 +38,28 @@ export default async function handler(
   }
 
   try {
-    return res.status(200).json({
-      url: await createItemShareLink(vaultId, itemId, {
+    const url = await createItemShareLink(vaultId, itemId, {
+      duration: duration ?? "one-hour",
+      oneTimeOnly: oneTimeOnly ?? false,
+      recipients: recipients ?? [],
+    });
+
+    await writeAuditEvent({
+      action: "share_create",
+      itemId,
+      metadata: {
         duration: duration ?? "one-hour",
         oneTimeOnly: oneTimeOnly ?? false,
-        recipients: recipients ?? [],
-      }),
+        public: !recipients?.length,
+        recipientCount: recipients?.length ?? 0,
+      },
+      session,
+      targetType: "share",
+      vaultId,
+    });
+
+    return res.status(200).json({
+      url,
     });
   } catch (error) {
     return sendOpError(res, error);

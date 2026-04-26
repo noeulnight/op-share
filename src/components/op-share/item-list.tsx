@@ -44,7 +44,7 @@ export function ItemList({
                 {item.title}
               </span>
               <Badge className="shrink-0" variant="secondary">
-                {item.category}
+                {item.categoryLabel}
               </Badge>
             </button>
           ))

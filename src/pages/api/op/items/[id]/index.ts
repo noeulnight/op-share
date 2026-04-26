@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
 import { requireApiSession } from "@/lib/auth/guard";
+import { writeAuditEvent } from "@/lib/audit/store";
 import { OpViewerError, sendOpError } from "@/lib/op/errors";
 import { getItemDetail } from "@/lib/op/service";
 import type { ItemDetailResponse, OpApiError } from "@/lib/op/types";
@@ -36,7 +37,18 @@ export default async function handler(
   }
 
   try {
-    return res.status(200).json({ item: await getItemDetail(vaultId, itemId) });
+    const item = await getItemDetail(vaultId, itemId);
+
+    await writeAuditEvent({
+      action: "item_detail_view",
+      itemId,
+      itemTitle: item.title,
+      session,
+      targetType: "item",
+      vaultId,
+    });
+
+    return res.status(200).json({ item });
   } catch (error) {
     return sendOpError(res, error);
   }

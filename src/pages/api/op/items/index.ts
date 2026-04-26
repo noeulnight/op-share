@@ -26,8 +26,16 @@ export default async function handler(
   }
 
   try {
-    return res.status(200).json(await listReadableItems());
+    return res.status(200).json(
+      await listReadableItems({
+        query: getSingleValue(req.query.query),
+      }),
+    );
   } catch (error) {
     return sendOpError(res, error);
   }
+}
+
+function getSingleValue(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
 }

@@ -1,6 +1,12 @@
 import { getOpClient } from "./client";
 import { OpViewerError } from "./errors";
 import { AllowedType, ItemShareDuration } from "@1password/sdk";
+import type { FileAttributes, Item } from "@1password/sdk";
+import {
+  listAuditActionCounts,
+  listAuditEvents,
+  listItemAuditEvents,
+} from "@/lib/audit/store";
 import {
   normalizeItemDetail,
   normalizeItemSummary,
@@ -8,6 +14,7 @@ import {
   normalizeVault,
 } from "./normalize";
 import type {
+  DashboardResponse,
   ItemSummary,
   ShareDuration,
   SharePolicyResponse,
@@ -22,19 +29,59 @@ const ACTIVE_ITEMS_FILTER = {
   },
 } as const;
 
-export async function listReadableItems() {
+export async function listReadableItems(params: { query?: string } = {}) {
   const client = await getOpClient();
+  const query = params.query?.trim().toLowerCase();
   const vaultOverviews = await client.vaults.list({ decryptDetails: true });
   const vaults = vaultOverviews.map(normalizeVault);
   const itemsByVault = await Promise.all(
     vaults.map(async (vault) => listVaultItems(vault)),
   );
+  const items = itemsByVault
+    .flat()
+    .sort((left, right) => left.title.localeCompare(right.title));
 
   return {
     vaults,
-    items: itemsByVault
-      .flat()
-      .sort((left, right) => left.title.localeCompare(right.title)),
+    items: query ? await searchItems(items, query) : items,
+  };
+}
+
+export async function getDashboardSummary(): Promise<DashboardResponse> {
+  const client = await getOpClient();
+  const { items, vaults } = await listReadableItems();
+  const details = await Promise.all(
+    items.map(async (summary) => {
+      const item = await client.items.get(summary.vault.id, summary.id);
+
+      return normalizeItemDetail(item, summary.vault);
+    }),
+  );
+  const auditPage = await listAuditEvents(10, 0);
+  const actionCounts = await listAuditActionCounts();
+  const sensitiveActionCounts = {
+    copy_field: 0,
+    download_file: 0,
+    login: 0,
+    reveal_field: 0,
+    share_create: 0,
+  };
+
+  for (const count of actionCounts) {
+    if (count.action in sensitiveActionCounts) {
+      sensitiveActionCounts[count.action as keyof typeof sensitiveActionCounts] =
+        count.count;
+    }
+  }
+
+  return {
+    auditTotal: auditPage.total,
+    categoryCounts: countCategories(items),
+    fileCount: details.reduce((total, detail) => total + detail.files.length, 0),
+    itemCount: items.length,
+    recentAuditEvents: auditPage.events,
+    sensitiveActionCounts,
+    vaultCount: vaults.length,
   };
 }
 
@@ -45,7 +92,12 @@ export async function getItemDetail(vaultId: string, itemId: string) {
     client.items.get(vaultId, itemId),
   ]);
 
-  return normalizeItemDetail(item, normalizeVault(vaultOverview));
+  const detail = normalizeItemDetail(item, normalizeVault(vaultOverview));
+
+  return {
+    ...detail,
+    auditEvents: await listItemAuditEvents(vaultId, itemId),
+  };
 }
 
 export async function revealItemField(
@@ -62,6 +114,27 @@ export async function revealItemField(
   }
 
   return field;
+}
+
+export async function downloadItemFile(
+  vaultId: string,
+  itemId: string,
+  fileId: string,
+) {
+  const client = await getOpClient();
+  const item = await client.items.get(vaultId, itemId);
+  const file = findItemFile(item, fileId);
+
+  if (!file) {
+    throw new OpViewerError("not_found", "The requested file was not found.", 404);
+  }
+
+  const content = await client.items.files.read(vaultId, itemId, file);
+
+  return {
+    content,
+    file,
+  };
 }
 
 export async function getItemSharePolicy(
@@ -186,4 +259,60 @@ async function listVaultItems(vault: VaultSummary): Promise<ItemSummary[]> {
   const items = await client.items.list(vault.id, ACTIVE_ITEMS_FILTER);
 
   return items.map((item) => normalizeItemSummary(item, vault));
+}
+
+function countCategories(items: ItemSummary[]) {
+  const counts = new Map<
+    string,
+    {
+      count: number;
+      label: string;
+      value: string;
+    }
+  >();
+
+  for (const item of items) {
+    const current = counts.get(item.category) ?? {
+      count: 0,
+      label: item.categoryLabel,
+      value: item.category,
+    };
+
+    current.count += 1;
+    counts.set(item.category, current);
+  }
+
+  return Array.from(counts.values()).sort((left, right) => {
+    if (right.count !== left.count) {
+      return right.count - left.count;
+    }
+
+    return left.label.localeCompare(right.label);
+  });
+}
+
+async function searchItems(items: ItemSummary[], query: string) {
+  const matchedItems = await Promise.all(
+    items.map(async (item) => {
+      if (item.searchText.includes(query)) {
+        return item;
+      }
+
+      const detail = await getItemDetail(item.vault.id, item.id);
+
+      return detail.searchText.includes(query) ? item : null;
+    }),
+  );
+
+  return matchedItems.filter((item): item is ItemSummary => Boolean(item));
+}
+
+function findItemFile(item: Item, fileId: string): FileAttributes | null {
+  if (item.document?.id === fileId) {
+    return item.document;
+  }
+
+  const attachment = item.files.find((file) => file.attributes.id === fileId);
+
+  return attachment?.attributes ?? null;
 }
